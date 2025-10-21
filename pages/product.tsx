@@ -31,30 +31,41 @@ export default function PlotForm() {
                 : ''
         );
 
-        await fetchEventSource(`${apiUrl}/api`, {
-            signal: controller.signal,
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ genre, actors, notes }),
-            onmessage(msg) {
-                // Replace escaped newlines with actual newlines
-                let text = msg.data.replace(/\\n/g, '\n');
+        try {
+            await fetchEventSource(`${apiUrl}/api`, {
+                signal: controller.signal,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ genre, actors, notes }),
+                openWhenHidden: true,
+                onmessage(msg) {
+                    // Replace escaped newlines with actual newlines
+                    let text = msg.data.replace(/\\n/g, '\n');
 
-                // Add extra spacing after markdown headings for better readability
-                text = text.replace(/^(#{1,4}\s+.+)$/gm, '$1\n');
+                    // Add extra spacing after markdown headings for better readability
+                    text = text.replace(/^(#{1,4}\s+.+)$/gm, '$1\n');
 
-                buffer += text;
-                setOutput(buffer);
-            },
-            onclose() {
-                setIsLoading(false);
-            },
-            onerror(err) {
-                console.error('SSE Error:', err);
-                controller.abort();
-                setIsLoading(false);
-            },
-        });
+                    buffer += text;
+                    setOutput(buffer);
+                },
+                onclose() {
+                    // Use setTimeout to ensure state update happens after last message
+                    setTimeout(() => setIsLoading(false), 100);
+                },
+                onerror(err) {
+                    console.error('SSE Error:', err);
+                    controller.abort();
+                    setIsLoading(false);
+                    throw err; // Re-throw to stop retry
+                },
+            });
+        } catch (error) {
+            console.error('Stream error:', error);
+        } finally {
+            // Always stop loading when the async function completes
+            // Use setTimeout to ensure this happens after all state updates
+            setTimeout(() => setIsLoading(false), 150);
+        }
     }
 
     return (
